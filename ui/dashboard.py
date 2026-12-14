@@ -45,6 +45,27 @@ def display_header():
     st.divider()
 
 
+def _render_rates_btc_chart(rates_btc):
+    """Full-width rates and Bitcoin chart, fixed at January 2016 through the latest print."""
+    st.divider()
+    st.markdown("### Rates and Bitcoin")
+    frame = (rates_btc or {}).get("data") if isinstance(rates_btc, dict) else None
+    if rates_btc is None or rates_btc.get("error") or frame is None or frame.empty:
+        message = (rates_btc or {}).get("error") or "Rates and Bitcoin data is unavailable."
+        st.warning(message)
+        return
+
+    from visualization.charts import create_rates_btc_chart
+
+    fig = create_rates_btc_chart(rates_btc)
+    st.plotly_chart(fig, use_container_width=True)
+    st.caption(
+        f"Weekly from January 2016 through {rates_btc.get('as_of', 'the latest print')}. "
+        "Top panel: 2-year Treasury yield and the Fed funds target. "
+        "Bottom panel: Bitcoin on a log scale."
+    )
+
+
 def display_footer():
     """
     Display the dashboard footer with modern styling.
@@ -53,7 +74,7 @@ def display_footer():
     st.caption("Data sourced from FRED (Federal Reserve Economic Data). Updated automatically with each release.")
 
 
-def create_dashboard(indicators, fred_client, market_macro_csv: bytes | None = None):
+def create_dashboard(indicators, fred_client, market_macro_csv: bytes | None = None, rates_btc: dict | None = None):
     """
     Create the complete dashboard layout with a modern grid-based design.
 
@@ -159,7 +180,9 @@ def create_dashboard(indicators, fred_client, market_macro_csv: bytes | None = N
         
         # Match height with the indicator status table
         st.dataframe(styled_positioning_df, use_container_width=True, height=150, hide_index=True)
-    
+
+    _render_rates_btc_chart(rates_btc)
+
     # --- Regime Quadrant Chart (full-width) ---
     if 'regime_quadrant' in indicators:
         st.divider()

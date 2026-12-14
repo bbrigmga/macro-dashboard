@@ -802,3 +802,286 @@ def create_regime_quadrant_chart(data: dict):
     )
 
     return fig
+
+
+def create_rates_btc_chart(rates_btc: dict):
+    """
+    Two-panel chart: 2-year yield and the Fed funds target on top, Bitcoin on a log scale below.
+
+    The window always opens on 2016-01-01 and runs through the latest observation.
+    """
+    from data.rates_btc import EVENT_MARKERS, RATES_BTC_START
+
+    df = rates_btc.get("data", pd.DataFrame()) if isinstance(rates_btc, dict) else pd.DataFrame()
+    if df is None or df.empty:
+        return go.Figure()
+
+    df = df.copy()
+    df["Date"] = pd.to_datetime(df["Date"])
+    df = df.sort_values("Date")
+
+    latest_us02y = float(rates_btc.get("latest_us02y", df["us02y"].iloc[-1]))
+    latest_fed = float(rates_btc.get("latest_fed_funds", df["fed_funds"].iloc[-1]))
+    latest_btc = float(rates_btc.get("latest_btc", df["btc"].iloc[-1]))
+
+    peak = float(pd.concat([df["us02y"], df["fed_funds"]]).max())
+    rate_max = 6.0 if peak <= 5.75 else float(int(peak + 0.999))
+
+    x_start = pd.Timestamp(rates_btc.get("start") or RATES_BTC_START)
+    x_end = pd.Timestamp(df["Date"].iloc[-1]) + pd.Timedelta(days=21)
+
+    fig = make_subplots(
+        rows=2,
+        cols=1,
+        shared_xaxes=True,
+        vertical_spacing=0.08,
+        row_heights=[0.46, 0.54],
+        subplot_titles=(
+            f"US Government Bonds 2 YR Yield · 1W · {latest_us02y:.3f}%     "
+            f"Fed Funds Target · {latest_fed:.3f}%",
+            f"Bitcoin / U.S. Dollar · {latest_btc:,.2f}",
+        ),
+    )
+
+    yield_color = THEME["line_colors"]["primary"]
+    funds_color = THEME["line_colors"]["success"]
+    btc_color = THEME["line_colors"]["warning"]
+    marker_color = THEME["line_colors"]["danger"]
+
+    fig.add_trace(
+        go.Scatter(
+            x=df["Date"],
+            y=df["us02y"],
+            name="US02Y",
+            mode="lines",
+            line=dict(color=yield_color, width=2),
+            hovertemplate="%{x|%b %d, %Y}<br>US02Y: %{y:.3f}%<extra></extra>",
+        ),
+        row=1,
+        col=1,
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=df["Date"],
+            y=df["fed_funds"],
+            name="Interest Rates",
+            mode="lines",
+            line=dict(color=funds_color, width=2.2, shape="hv"),
+            hovertemplate="%{x|%b %d, %Y}<br>Fed funds: %{y:.3f}%<extra></extra>",
+        ),
+        row=1,
+        col=1,
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=df["Date"],
+            y=df["btc"],
+            name="BTC",
+            mode="lines",
+            line=dict(color=btc_color, width=2.2),
+            hovertemplate="%{x|%b %d, %Y}<br>BTC: %{y:,.2f}<extra></extra>",
+        ),
+        row=2,
+        col=1,
+    )
+
+    _add_series_callout(fig, df, "2017-06-30", "us02y", "US02Y", "y", ax=-70, ay=-36, font_color=yield_color)
+    _add_series_callout(fig, df, "2024-08-15", "fed_funds", "Interest Rates", "y", ax=-155, ay=8, font_color=funds_color)
+    fig.add_annotation(
+        x=0.80,
+        y=0.84,
+        xref="x2 domain",
+        yref="y2 domain",
+        text="BTC",
+        showarrow=True,
+        arrowhead=2,
+        arrowwidth=1,
+        arrowcolor=btc_color,
+        ax=6,
+        ay=48,
+        font=dict(color=btc_color, size=13),
+        bgcolor=THEME["paper_bgcolor"],
+        bordercolor=btc_color,
+        borderwidth=1,
+        borderpad=4,
+    )
+
+    for marker, label in EVENT_MARKERS:
+        if marker < x_start or marker > x_end:
+            continue
+        for xref, yref in (("x", "y"), ("x2", "y2")):
+            fig.add_shape(
+                type="line",
+                x0=marker,
+                x1=marker,
+                y0=0,
+                y1=1,
+                xref=xref,
+                yref=f"{yref} domain",
+                line=dict(color=marker_color, width=1, dash="dot"),
+            )
+        fig.add_annotation(
+            x=marker,
+            y=0,
+            xref="x2",
+            yref="y2 domain",
+            text=label,
+            showarrow=False,
+            yanchor="top",
+            yshift=-16,
+            bgcolor=THEME["paper_bgcolor"],
+            bordercolor=marker_color,
+            borderwidth=1,
+            font=dict(color=marker_color, size=11),
+            borderpad=3,
+        )
+
+    fig.add_annotation(
+        x=1,
+        y=0.98,
+        xref="x domain",
+        yref="y domain",
+        text=f"US02Y  {latest_us02y:.3f}%",
+        showarrow=False,
+        xanchor="right",
+        yanchor="top",
+        bgcolor=THEME["paper_bgcolor"],
+        bordercolor=yield_color,
+        borderwidth=1,
+        font=dict(color=yield_color, size=12),
+        borderpad=4,
+    )
+    fig.add_annotation(
+        x=1,
+        y=0.88,
+        xref="x domain",
+        yref="y domain",
+        text=f"USINTR  {latest_fed:.3f}%",
+        showarrow=False,
+        xanchor="right",
+        yanchor="top",
+        bgcolor=THEME["paper_bgcolor"],
+        bordercolor=funds_color,
+        borderwidth=1,
+        font=dict(color=funds_color, size=12),
+        borderpad=4,
+    )
+    fig.add_annotation(
+        x=1,
+        y=0.96,
+        xref="x2 domain",
+        yref="y2 domain",
+        text=f"BTCUSD  {latest_btc:,.2f}",
+        showarrow=False,
+        xanchor="right",
+        yanchor="top",
+        bgcolor=THEME["paper_bgcolor"],
+        bordercolor=btc_color,
+        borderwidth=1,
+        font=dict(color=btc_color, size=12),
+        borderpad=4,
+    )
+
+    axis_font = dict(color=THEME["font_color"], size=11)
+    grid = THEME["grid_color"]
+    tickvals = []
+    ticktext = []
+    for year in range(x_start.year, x_end.year + 1):
+        january = pd.Timestamp(year=year, month=1, day=1)
+        july = pd.Timestamp(year=year, month=7, day=1)
+        if x_start <= january <= x_end:
+            tickvals.append(january)
+            ticktext.append(str(year))
+        if x_start <= july <= x_end:
+            tickvals.append(july)
+            ticktext.append("Jul")
+    fig.update_yaxes(
+        side="right",
+        range=[0, rate_max],
+        dtick=1,
+        tickformat=".3f",
+        ticksuffix="%",
+        showgrid=True,
+        gridcolor=grid,
+        zeroline=False,
+        tickfont=axis_font,
+        row=1,
+        col=1,
+    )
+    fig.update_yaxes(
+        side="right",
+        type="log",
+        tickformat=",.0f",
+        showgrid=True,
+        gridcolor=grid,
+        zeroline=False,
+        tickfont=axis_font,
+        row=2,
+        col=1,
+    )
+    fig.update_xaxes(
+        range=[x_start, x_end],
+        showgrid=False,
+        showticklabels=False,
+        row=1,
+        col=1,
+    )
+    fig.update_xaxes(
+        range=[x_start, x_end],
+        showgrid=False,
+        showticklabels=True,
+        tickfont=axis_font,
+        tickvals=tickvals,
+        ticktext=ticktext,
+        row=2,
+        col=1,
+    )
+
+    fig.update_layout(
+        height=720,
+        hovermode="x unified",
+        showlegend=False,
+        margin=dict(l=12, r=16, t=48, b=64),
+    )
+    fig = apply_dark_theme(fig)
+    fig.update_layout(
+        height=720,
+        margin=dict(l=12, r=16, t=48, b=64),
+        hovermode="x unified",
+        showlegend=False,
+    )
+    for annotation in fig.layout.annotations:
+        text = annotation.text or ""
+        if text.startswith("US Government") or text.startswith("Bitcoin /"):
+            annotation.font = dict(size=13, color=THEME["font_color"])
+            annotation.xanchor = "left"
+            annotation.x = 0
+
+    return fig
+
+
+def _add_series_callout(fig, df, when, column, text, yref, ax, ay, font_color):
+    """Label a series near a fixed historical date so the callout stays put as new data arrives."""
+    target = pd.Timestamp(when)
+    if df.empty or target < df["Date"].min() or target > df["Date"].max():
+        return
+    nearest = (df["Date"] - target).abs().idxmin()
+    row = df.loc[nearest]
+    fig.add_annotation(
+        x=row["Date"],
+        y=float(row[column]),
+        xref="x" if yref == "y" else "x2",
+        yref=yref,
+        text=text,
+        showarrow=True,
+        arrowhead=2,
+        arrowwidth=1,
+        arrowcolor=font_color,
+        ax=ax,
+        ay=ay,
+        font=dict(color=font_color, size=13),
+        bgcolor=THEME["paper_bgcolor"],
+        bordercolor=font_color,
+        borderwidth=1,
+        borderpad=4,
+    )

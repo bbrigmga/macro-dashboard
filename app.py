@@ -80,6 +80,16 @@ def _get_market_macro_csv() -> bytes:
     return market_macro_export_csv_bytes(years=3)
 
 
+@st.cache_data(ttl=3600)
+def _get_rates_btc_chart() -> dict:
+    """Weekly 2Y yield, Fed funds target, and Bitcoin from January 2016 through today."""
+    from data.fred_client import FredClient
+    from data.rates_btc import load_rates_and_bitcoin
+    from data.yahoo_client import YahooClient
+
+    return load_rates_and_bitcoin(FredClient(), YahooClient())
+
+
 @st.cache_data(ttl=300)
 def _get_iv_data_csv() -> bytes:
     """Build CSV bytes for all scraped IV/RV snapshots in the local database."""
@@ -200,11 +210,18 @@ else:
                     ),
                 )
 
+        try:
+            rates_btc = _get_rates_btc_chart()
+        except Exception as exc:
+            logger.exception("Failed to build rates and Bitcoin chart")
+            rates_btc = {"error": str(exc)}
+
         # Create and display the dashboard (pass shared fred_client)
         create_dashboard(
             indicators,
             fred_client=fred_client,
             market_macro_csv=_get_market_macro_csv(),
+            rates_btc=rates_btc,
         )
     except Exception as e:
         logger.exception("Error in dashboard initialization")
